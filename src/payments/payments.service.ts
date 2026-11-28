@@ -131,6 +131,11 @@ export class PaymentsService {
         antifraud_details: antifraudDetails,
       };
 
+      // Captura inmediata automática para tarjetas (Yape ya se liquida al instante)
+      if (!String(dto.tokenId || '').startsWith('ype_')) {
+        chargePayload.capture = true;
+      }
+
       const response = await fetch('https://api.culqi.com/v2/charges', {
         method: 'POST',
         headers: {
@@ -149,6 +154,35 @@ export class PaymentsService {
           data.message ||
           'Error al procesar el cargo en la pasarela Culqi';
         throw new BadRequestException(errorMsg);
+      }
+
+      // Respaldo automático: si Culqi aún devolvió el cargo sin capturar (capture === false),
+      // ejecutamos explícitamente POST /v2/charges/{id}/capture para que pase a Capturada al instante.
+      if (data.id && data.capture === false && !String(dto.tokenId || '').startsWith('ype_')) {
+        try {
+          const capRes = await fetch(
+            `https://api.culqi.com/v2/charges/${encodeURIComponent(data.id)}/capture`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${secretKey.trim()}`,
+              },
+            },
+          );
+          if (capRes.ok) {
+            this.logger.log(`[Culqi] Cargo ${data.id} capturado explícitamente con éxito.`);
+          } else {
+            const capErr = await capRes.json().catch(() => ({}));
+            this.logger.warn(
+              `[Culqi] No se pudo capturar explícitamente ${data.id}: ${JSON.stringify(capErr)}`,
+            );
+          }
+        } catch (capEx: any) {
+          this.logger.warn(
+            `[Culqi] Excepción al capturar explícitamente ${data.id}: ${capEx.message}`,
+          );
+        }
       }
 
       // 3. Guardar el pedido en PostgreSQL (nunca tragar error si ya se cobró)
