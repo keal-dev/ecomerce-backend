@@ -37,6 +37,29 @@ export class CashRegisterService {
   }
 
   /**
+   * Verifica que exista una sesión de caja abierta (usado exclusivamente para ventas POS)
+   */
+  async assertOpenSession(manager?: EntityManager): Promise<CashSession> {
+    const repo = manager
+      ? manager.getRepository(CashSession)
+      : this.cashSessionRepository;
+
+    const openSession = await repo.findOne({
+      where: { status: CashSessionStatus.OPEN },
+      order: { openedAt: 'DESC' },
+      loadEagerRelations: false,
+    });
+
+    if (!openSession) {
+      throw new BadRequestException(
+        'La caja está cerrada. Debes abrir un turno de caja antes de registrar ventas en el Punto de Venta (POS).',
+      );
+    }
+
+    return openSession;
+  }
+
+  /**
    * Abre una nueva sesión de caja para el negocio
    */
   async openSession(dto: OpenCashSessionDto): Promise<CashSession> {

@@ -22,7 +22,7 @@ export class CashRegisterController {
     return this.cashRegisterService.getCurrentSession();
   }
 
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.SELLER)
   @Post('open')
   openSession(
     @Body() dto: OpenCashSessionDto,
@@ -34,7 +34,7 @@ export class CashRegisterController {
     });
   }
 
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.SELLER)
   @Post(':id/close')
   closeSession(
     @Param('id') id: string,

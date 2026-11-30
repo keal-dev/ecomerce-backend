@@ -198,6 +198,16 @@ export class OrdersService {
     await queryRunner.startTransaction();
 
     try {
+      // Solo las ventas del Punto de Venta físico (POS) requieren caja abierta.
+      // Las ventas online del ecommerce pueden procesarse 24/7 sin turno de caja.
+      const isPosOrder =
+        orderNumber.toUpperCase().startsWith('POS-') ||
+        (input.paymentMethod || '').toUpperCase().includes('POS');
+
+      if (isPosOrder) {
+        await this.cashRegisterService.assertOpenSession(queryRunner.manager);
+      }
+
       const order = queryRunner.manager.create(Order, {
         orderNumber,
         environment,
