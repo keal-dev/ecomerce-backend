@@ -44,9 +44,13 @@ export class InvoicingService {
   }
 
   /**
-   * Obtiene el siguiente correlativo numérico para una serie específica
+   * Obtiene el siguiente correlativo numérico para una serie específica,
+   * respetando el mínimo configurado manualmente (minStart) para evitar choques con Facturalo.pe.
    */
-  async getNextCorrelativo(serie: string): Promise<string> {
+  async getNextCorrelativo(serie: string, minStart = 1): Promise<string> {
+    const safeMin = Math.max(1, Math.floor(Number(minStart) || 1));
+    let dbNext = 1;
+
     try {
       const lastOrder = await this.orderRepository
         .createQueryBuilder('order')
@@ -58,15 +62,14 @@ export class InvoicingService {
       if (lastOrder && lastOrder.invoiceNumber) {
         const currentNum = parseInt(lastOrder.invoiceNumber.replace(/\D/g, ''), 10);
         if (!isNaN(currentNum) && currentNum > 0) {
-          return (currentNum + 1).toString();
+          dbNext = currentNum + 1;
         }
       }
     } catch (e: any) {
       this.logger.warn(`[Facturalo] No se pudo calcular correlativo por DB: ${e.message}`);
     }
 
-    // Por defecto en demo si es B001 iniciamos en 2 (ya que 1 se probó exitosamente), en F001 en 1
-    return serie.startsWith('B') ? '2' : '1';
+    return Math.max(dbNext, safeMin).toString();
   }
 
   /**
@@ -102,7 +105,11 @@ export class InvoicingService {
       ? configuredFacturaSerie || 'F001'
       : configuredBoletaSerie || 'B001';
 
-    const correlativo = await this.getNextCorrelativo(serie);
+    const configuredStart = isFactura
+      ? Number(companyConfig?.facturaNextCorrelativo) || 1
+      : Number(companyConfig?.boletaNextCorrelativo) || 1;
+
+    const correlativo = await this.getNextCorrelativo(serie, configuredStart);
     const fechaEmision = new Date(order.createdAt || Date.now())
       .toISOString()
       .split('T')[0];
@@ -201,7 +208,23 @@ export class InvoicingService {
           ? 'production'
           : 'demo';
 
-      return await this.orderRepository.save(order);
+      const saved = await this.orderRepository.save(order);
+
+      // Avanzar el correlativo inicial en company para que nunca retroceda
+      if (companyConfig) {
+        const emittedNum = parseInt(String(order.invoiceNumber || correlativo).replace(/\D/g, ''), 10);
+        if (!isNaN(emittedNum) && emittedNum > 0) {
+          if (isFactura && (companyConfig.facturaNextCorrelativo || 1) <= emittedNum) {
+            companyConfig.facturaNextCorrelativo = emittedNum + 1;
+            await this.companyRepository.save(companyConfig);
+          } else if (!isFactura && (companyConfig.boletaNextCorrelativo || 1) <= emittedNum) {
+            companyConfig.boletaNextCorrelativo = emittedNum + 1;
+            await this.companyRepository.save(companyConfig);
+          }
+        }
+      }
+
+      return saved;
     } catch (err: any) {
       this.logger.error(`[Facturalo] Fallo en la comunicación con Facturalo.pe: ${err.message}`);
       throw err;

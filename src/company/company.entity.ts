@@ -65,6 +65,12 @@ export class Company {
   @Column({ type: 'varchar', length: 10, default: 'F001', name: 'factura_series' })
   facturaSeries: string;
 
+  @Column({ type: 'int', default: 1, name: 'boleta_next_correlativo' })
+  boletaNextCorrelativo: number;
+
+  @Column({ type: 'int', default: 1, name: 'factura_next_correlativo' })
+  facturaNextCorrelativo: number;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

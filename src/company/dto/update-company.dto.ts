@@ -1,4 +1,4 @@
-import { IsOptional, IsString } from 'class-validator';
+import { IsInt, IsOptional, IsString, Min } from 'class-validator';
 
 export class UpdateCompanyDto {
   @IsOptional()
@@ -72,4 +72,14 @@ export class UpdateCompanyDto {
   @IsOptional()
   @IsString()
   facturaSeries?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  boletaNextCorrelativo?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  facturaNextCorrelativo?: number;
 }
